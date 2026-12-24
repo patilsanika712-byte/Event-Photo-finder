@@ -17,6 +17,8 @@ def cosine_distance(a, b):
     return 1.0 - float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 index = load_index()
+st.info(f"Loaded {len(index)} face(s) from index.pkl")  # <-- Checks if index.pkl has faces
+
 img_file = st.camera_input("Take a selfie") or st.file_uploader("Or upload a photo", type=["jpg", "jpeg", "png"])
 
 if img_file is not None:
@@ -35,7 +37,7 @@ if img_file is not None:
             st.warning("No face detected. Try a clearer, front-facing photo.")
         else:
             selfie_emb = reps[0]["embedding"]
-            THRESHOLD = 0.68  # Tune this on a few test selfies
+            THRESHOLD = 0.85  # Loosened from 0.68 to catch more matches
             matches = {}
 
             for item in index:
@@ -46,6 +48,12 @@ if img_file is not None:
                         matches[fid] = {"url": item["url"], "dist": dist}
 
             sorted_matches = sorted(matches.values(), key=lambda x: x["dist"])
+
+            # 👇 HERE are the exact lines added right above st.success(...)
+            if index:
+                best_dist = min(cosine_distance(selfie_emb, item["embedding"]) for item in index)
+                st.caption(f"Closest distance score: {best_dist:.2f} (matches show if ≤ {THRESHOLD})")
+
             st.success(f"Found {len(sorted_matches)} photo(s)!")
 
             cols = st.columns(2)
