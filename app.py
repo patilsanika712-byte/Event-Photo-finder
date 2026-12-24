@@ -238,7 +238,7 @@ if img_file is not None:
             st.warning("No face detected. Please try a clearer, well-lit, front-facing photo.")
         else:
             selfie_emb = reps[0]["embedding"]
-            THRESHOLD = 0.45  # Balanced threshold to prevent false matches
+            THRESHOLD = 0.50  # Balanced threshold to prevent false matches
             matches = {}
 
             for item in index:
