@@ -221,26 +221,44 @@ with tab_upload:
     if up_file:
         img_file = up_file
 
+# Sensitivity slider for tuning (lower = stricter, higher = more matches)
+THRESHOLD = st.slider(
+    "Match strictness (lower = stricter, higher = more matches)",
+    min_value=0.35,
+    max_value=0.75,
+    value=0.55,
+    step=0.01,
+)
+
 if img_file is not None:
     with st.spinner("Scanning the event gallery for matching faces..."):
         temp_path = Path(__file__).parent / "temp_selfie.jpg"
         with open(temp_path, "wb") as f:
             f.write(img_file.getbuffer())
 
-        reps = DeepFace.represent(
-            img_path=str(temp_path),
-            model_name="ArcFace",
-            detector_backend="retinaface",
-            enforce_detection=False,
-        )
+        try:
+            reps = DeepFace.represent(
+                img_path=str(temp_path),
+                model_name="ArcFace",
+                detector_backend="retinaface",
+                enforce_detection=True,
+                align=True,
+            )
+        except ValueError:
+            reps = []
 
         if not reps:
-            st.warning("No face detected. Please try a clearer, well-lit, front-facing photo.")
+            st.warning("No clear face detected. Please try a well-lit, front-facing photo with no blur or sunglasses.")
         else:
+            # Always pick the largest (closest) face in the selfie
+            reps = sorted(
+                reps,
+                key=lambda r: r["facial_area"]["w"] * r["facial_area"]["h"],
+                reverse=True,
+            )
             selfie_emb = reps[0]["embedding"]
-            THRESHOLD = 0.60  # Balanced threshold to prevent false matches
-            matches = {}
 
+            matches = {}
             for item in index:
                 dist = cosine_distance(selfie_emb, item["embedding"])
                 if dist <= THRESHOLD:
@@ -251,7 +269,7 @@ if img_file is not None:
             sorted_matches = sorted(matches.values(), key=lambda x: x["dist"])
 
             if not sorted_matches:
-                st.info("No close matches found. Try another selfie with better lighting.")
+                st.info("No close matches found. Try moving the slider slightly higher or using another selfie with better lighting.")
             else:
                 st.success(f"Found {len(sorted_matches)} matching photo(s)!")
                 cols = st.columns(2)
