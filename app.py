@@ -163,3 +163,115 @@ st.markdown(
 # Top Header Bar
 st.markdown(
     """
+    <div class="top-bar">
+        <div class="brand-name">Face<span>Find</span> · Patil Photography</div>
+        <div class="privacy-pill"><span class="privacy-dot"></span> Private event photo search</div>
+    </div>
+    <div class="hero">
+        <div class="eyebrow">AI-powered photo discovery</div>
+        <h1>Find every moment.<br><em>By a face.</em></h1>
+        <p>Take a clear selfie or upload a reference photo, and FaceFind will instantly pull up your matching pictures from our event gallery.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Optional: display logo.png if uploaded to GitHub
+logo_path = Path(__file__).parent / "logo.png"
+if logo_path.exists():
+    c1, c2, c3 = st.columns([1.2, 1, 1.2])
+    with c2:
+        st.image(str(logo_path), use_container_width=True)
+
+@st.cache_resource
+def load_index():
+    index_path = Path(__file__).parent / "index.pkl"
+    with open(index_path, "rb") as f:
+        return pickle.load(f)
+
+def cosine_distance(a, b):
+    a, b = np.array(a), np.array(b)
+    return 1.0 - float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+index = load_index()
+
+st.markdown(
+    """
+    <div class="panel-card">
+        <div class="step-label">Step 01 · Reference</div>
+        <h3 style="margin:4px 0 0 0; font-family:'Space Grotesk',sans-serif; color:#f5f7ff;">Choose or capture your face</h3>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+tab_cam, tab_upload = st.tabs(["Take a Selfie", "Upload a Photo"])
+img_file = None
+
+with tab_cam:
+    cam_file = st.camera_input("Look straight at the camera in good lighting")
+    if cam_file:
+        img_file = cam_file
+
+with tab_upload:
+    up_file = st.file_uploader(
+        "JPG, PNG or WEBP · Clear, front-facing photo",
+        type=["jpg", "jpeg", "png", "webp"],
+    )
+    if up_file:
+        img_file = up_file
+
+if img_file is not None:
+    with st.spinner("Scanning the event gallery for matching faces..."):
+        temp_path = Path(__file__).parent / "temp_selfie.jpg"
+        with open(temp_path, "wb") as f:
+            f.write(img_file.getbuffer())
+
+        reps = DeepFace.represent(
+            img_path=str(temp_path),
+            model_name="ArcFace",
+            detector_backend="retinaface",
+            enforce_detection=False,
+        )
+
+        if not reps:
+            st.warning("No face detected. Please try a clearer, well-lit, front-facing photo.")
+        else:
+            selfie_emb = reps[0]["embedding"]
+            THRESHOLD = 0.62  # Balanced threshold to prevent false matches
+            matches = {}
+
+            for item in index:
+                dist = cosine_distance(selfie_emb, item["embedding"])
+                if dist <= THRESHOLD:
+                    fid = item["file_id"]
+                    if fid not in matches or dist < matches[fid]["dist"]:
+                        matches[fid] = {"file_id": fid, "dist": dist}
+
+            sorted_matches = sorted(matches.values(), key=lambda x: x["dist"])
+
+            if not sorted_matches:
+                st.info("No close matches found. Try another selfie with better lighting.")
+            else:
+                st.success(f"Found {len(sorted_matches)} matching photo(s)!")
+                cols = st.columns(2)
+                for i, m in enumerate(sorted_matches):
+                    fid = m["file_id"]
+                    thumb_url = f"https://drive.google.com/thumbnail?id={fid}&sz=w1000"
+                    view_url = f"https://drive.google.com/file/d/{fid}/view"
+                    with cols[i % 2]:
+                        st.image(thumb_url, use_container_width=True)
+                        st.markdown(
+                            f'<a class="dl-btn" href="{view_url}" target="_blank">↓ Open / Download Photo {i+1}</a>',
+                            unsafe_allow_html=True,
+                        )
+
+st.markdown(
+    """
+    <div class="site-footer">
+        FaceFind · Smart photo search by <strong>Patil Photography &amp; Graphics</strong><br>
+        Instagram: <a href="https://instagram.com/patil.photographyandstories" target="_blank">@patil.photographyandstories</a>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
