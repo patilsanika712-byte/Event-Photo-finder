@@ -1,54 +1,165 @@
 import pickle
+from pathlib import Path
 import numpy as np
 import streamlit as st
 from deepface import DeepFace
 
-st.set_page_config(page_title="Find Your Event Photos", page_icon="📸")
-st.title("📸 Find Your Event Photos")
-st.write("Take a clear selfie or upload a photo to find all your pictures from the event.")
+st.set_page_config(
+    page_title="FaceFind — Patil Photography & Graphics",
+    page_icon="📸",
+    layout="centered",
+)
 
-@st.cache_resource
-def load_index():
-    with open("index.pkl", "rb") as f:
-        return pickle.load(f)  # List of {"file_id": ..., "url": ..., "embedding": [...]}
+# Dark-mode FaceFind UI matching your HTML design
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 
-def cosine_distance(a, b):
-    a, b = np.array(a), np.array(b)
-    return 1.0 - float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+    #MainMenu, footer, header {visibility: hidden;}
+    .stApp {
+        background:
+            radial-gradient(ellipse at 75% -10%, #25204a 0, transparent 35%),
+            radial-gradient(ellipse at 0 45%, #102b38 0, transparent 28%),
+            #090b12;
+        color: #f5f7ff;
+        font-family: 'DM Sans', sans-serif;
+    }
+    .block-container {
+        max-width: 960px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+    .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 2.2rem;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    .brand-name {
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 700;
+        font-size: 1.35rem;
+        letter-spacing: -0.6px;
+        color: #f5f7ff;
+    }
+    .brand-name span { color: #a99aff; }
+    .privacy-pill {
+        border: 1px solid #283448;
+        background: #111827aa;
+        color: #aebbd0;
+        border-radius: 99px;
+        padding: 7px 14px;
+        font-size: 0.78rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .privacy-dot {
+        width: 7px;
+        height: 7px;
+        background: #5de0ae;
+        border-radius: 50%;
+        box-shadow: 0 0 10px #5de0ae;
+        display: inline-block;
+    }
+    .hero {
+        text-align: center;
+        margin: 0 auto 2rem auto;
+        max-width: 700px;
+    }
+    .eyebrow {
+        color: #a99aff;
+        text-transform: uppercase;
+        letter-spacing: 2.4px;
+        font-size: 0.7rem;
+        font-weight: 700;
+    }
+    .hero h1 {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: clamp(2.1rem, 5vw, 3.6rem);
+        line-height: 1.05;
+        letter-spacing: -2px;
+        margin: 12px 0;
+        color: #f5f7ff;
+    }
+    .hero h1 em {
+        font-style: normal;
+        background: linear-gradient(90deg, #a88aff, #5cdaeb);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
+    .hero p {
+        color: #929bb0;
+        font-size: 0.96rem;
+        line-height: 1.65;
+    }
+    .panel-card {
+        background: linear-gradient(145deg, #151b29ed, #101521ed);
+        border: 1px solid #252d40;
+        border-radius: 20px;
+        padding: 1.25rem 1.4rem;
+        margin-bottom: 1.2rem;
+    }
+    .step-label {
+        font-size: 0.68rem;
+        color: #a99aff;
+        letter-spacing: 1.4px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 10px;
+        justify-content: center;
+        margin-bottom: 1rem;
+    }
+    .stTabs [data-baseweb="tab"] {
+        background: #111521;
+        border: 1px solid #252d40;
+        border-radius: 12px;
+        padding: 0.5rem 1.2rem;
+        color: #aebbd0;
+        font-family: 'DM Sans', sans-serif;
+        font-weight: 600;
+    }
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(100deg, #a98bff, #65dce8) !important;
+        color: #0a1020 !important;
+        border-color: transparent !important;
+    }
+    .dl-btn {
+        display: block;
+        text-align: center;
+        border-radius: 12px;
+        padding: 0.55rem 0.9rem;
+        margin: 0.45rem 0 1.2rem 0;
+        font-weight: 700;
+        font-size: 0.85rem;
+        text-decoration: none;
+        color: #0a1020 !important;
+        background: linear-gradient(100deg, #a98bff, #65dce8);
+    }
+    .dl-btn:hover { filter: brightness(1.08); }
+    [data-testid="stImage"] img {
+        border-radius: 15px;
+        border: 1px solid #252d40;
+    }
+    .site-footer {
+        text-align: center;
+        color: #68748a;
+        font-size: 0.78rem;
+        margin-top: 2.5rem;
+        line-height: 1.7;
+    }
+    .site-footer a { color: #56d8e8; text-decoration: none; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-index = load_index()
-img_file = st.camera_input("Take a selfie") or st.file_uploader("Or upload a photo", type=["jpg", "jpeg", "png"])
-
-if img_file is not None:
-    with st.spinner("Searching for your photos..."):
-        with open("temp_selfie.jpg", "wb") as f:
-            f.write(img_file.getbuffer())
-
-        reps = DeepFace.represent(
-            img_path="temp_selfie.jpg",
-            model_name="ArcFace",
-            detector_backend="retinaface",
-            enforce_detection=False,
-        )
-
-        if not reps:
-            st.warning("No face detected. Try a clearer, front-facing photo.")
-        else:
-            selfie_emb = reps[0]["embedding"]
-            THRESHOLD = 0.55  # Tune this on a few test selfies
-            matches = {}
-
-            for item in index:
-                dist = cosine_distance(selfie_emb, item["embedding"])
-                if dist <= THRESHOLD:
-                    fid = item["file_id"]
-                    if fid not in matches or dist < matches[fid]["dist"]:
-                        matches[fid] = {"url": item["url"], "dist": dist}
-
-            sorted_matches = sorted(matches.values(), key=lambda x: x["dist"])
-            st.success(f"Found {len(sorted_matches)} photo(s)!")
-
-            cols = st.columns(2)
-            for i, m in enumerate(sorted_matches):
-                with cols[i % 2]:
-                    st.markdown(f"[View / Download Photo {i+1}]({m['url']})")
+# Top Header Bar
+st.markdown(
+    """
